@@ -6,12 +6,14 @@ import {
   type UpdateInfoParams,
   type RequestParams,
 } from '@/utils/nativeModules/userApi'
-import { log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import { didApplyUpdateUrl, log, runUserApiUpdate, setUserApiList, setUserApiStatus } from '@/core/userApi'
 import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { confirmDialog, openUrl, tipDialog } from '@/utils/tools'
+import { tipDialog } from '@/utils/tools'
+import { showUserApiUpdateModal } from '@/navigation/utils'
 
 export default async (setting: LX.AppSetting) => {
   const userApiRequestMap = new Map<
@@ -23,6 +25,8 @@ export default async (setting: LX.AppSetting) => {
     }
   >()
   const scriptRequestMap = new Map<string, { request: Promise<any>; abort: () => void }>()
+  let activeUserApiId = ''
+  const autoUpdatedIds = new Set<string>()
 
   const cancelRequest = (requestKey: string, message: string) => {
     const target = scriptRequestMap.get(requestKey)
@@ -94,6 +98,7 @@ export default async (setting: LX.AppSetting) => {
   const handleStateChange = ({ status, errorMessage, info }: InitParams) => {
     // console.log(status, message, info)
     setUserApiStatus(status, errorMessage)
+    if (status && info?.id) activeUserApiId = info.id
     if (!info || info.id !== settingState.setting['common.apiSource']) return
     if (status) {
       if (info.sources) {
@@ -214,27 +219,41 @@ export default async (setting: LX.AppSetting) => {
     }
     if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
   }
-  const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
-    if (updateUrl) {
-      void confirmDialog({
-        message: `${global.i18n.t('user_api_update_alert', { name })}\n${log}`,
-        // selection: true,
-        // showCancel: true,
-        confirmButtonText: global.i18n.t('user_api_update_alert_open_url'),
-        cancelButtonText: global.i18n.t('close'),
-      }).then((confirm) => {
-        if (!confirm) return
-        setTimeout(() => {
-          void openUrl(updateUrl)
-        }, 300)
+  const showUpdateAlert = ({ name, log: updateLog, updateUrl }: UpdateInfoParams) => {
+    const apiId = activeUserApiId || settingState.setting['common.apiSource']
+    const api = userApiState.list.find((item) => item.id === apiId)
+    void (async () => {
+      if (
+        api &&
+        updateUrl &&
+        api.autoUpdate &&
+        !autoUpdatedIds.has(api.id) &&
+        !didApplyUpdateUrl(api.id, updateUrl)
+      ) {
+        try {
+          const result = await runUserApiUpdate(api.id, updateUrl)
+          if (result === 'busy') return
+          autoUpdatedIds.add(api.id)
+          return
+        } catch {
+          // 自动更新失败后仍打开弹窗，方便手动重试或打开更新地址。
+        }
+      }
+      if (!updateUrl) {
+        void tipDialog({
+          message: `${global.i18n.t('user_api_update_alert', { name })}\n${updateLog}`,
+          btnText: global.i18n.t('ok'),
+        })
+        return
+      }
+      showUserApiUpdateModal({
+        apiId: api?.id ?? '',
+        name,
+        log: updateLog,
+        updateUrl,
+        autoUpdate: Boolean(api?.autoUpdate),
       })
-    } else {
-      void tipDialog({
-        message: `${global.i18n.t('user_api_update_alert', { name })}\n${log}`,
-        // selection: true,
-        btnText: global.i18n.t('ok'),
-      })
-    }
+    })()
   }
 
   onScriptAction((event) => {

@@ -31,3 +31,20 @@ export const setUserApiAllowShowUpdateAlert = (id: string, enable: boolean) => {
 
   event.list_changed([...state.list])
 }
+
+export const setUserApiAutoUpdate = (id: string, enable: boolean) => {
+  const targetIndex = state.list.findIndex((api) => api.id == id)
+  if (targetIndex < 0) return
+  state.list[targetIndex].autoUpdate = enable
+  state.list.splice(targetIndex, 1, { ...state.list[targetIndex] })
+
+  event.list_changed([...state.list])
+}
+
+export const replaceUserApi = (info: LX.UserApi.UserApiInfo) => {
+  const targetIndex = state.list.findIndex((api) => api.id == info.id)
+  if (targetIndex < 0) return
+  state.list.splice(targetIndex, 1, { ...info })
+
+  event.list_changed([...state.list])
+}

@@ -3,8 +3,8 @@ import { readFile } from '@/utils/fs'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 
-export const handleImportScript = async (script: string) => {
-  await importUserApi(script)
+export const handleImportScript = async (script: string, importUrl?: string) => {
+  await importUserApi(script, importUrl)
     .then(() => {
       toast(global.i18n.t('user_api_import_success_tip'))
     })
