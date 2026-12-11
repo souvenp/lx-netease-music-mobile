@@ -18,6 +18,8 @@ declare namespace LX {
       description: string
       // script: string
       allowShowUpdateAlert: boolean
+      autoUpdate?: boolean
+      importUrl?: string
       author: string
       homepage: string
       version: string

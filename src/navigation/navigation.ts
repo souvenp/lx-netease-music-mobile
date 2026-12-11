@@ -12,7 +12,7 @@ import {
 import themeState from '@/store/theme/state'
 import playerState from '@/store/player/state'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { getStatusBarStyle } from './utils'
+import { getStatusBarStyle, markNavRootReady } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
@@ -86,6 +86,9 @@ export async function pushHomeScreen() {
         ],
       },
     },
+  }).then((rootId) => {
+    markNavRootReady()
+    return rootId
   })
 }
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {

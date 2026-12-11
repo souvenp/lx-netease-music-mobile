@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
 import Text from '@/components/common/Text'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
-import { confirmDialog, createStyle } from '@/utils/tools'
+import { confirmDialog, createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useUserApiList, state as userApiState } from '@/store/userApi'
 import { useSettingValue } from '@/store/setting/hook'
-import { removeUserApi, setUserApiAllowShowUpdateAlert } from '@/core/userApi'
+import { removeUserApi, runUserApiUpdate, setUserApiAllowShowUpdateAlert, setUserApiAutoUpdate } from '@/core/userApi'
 import { BorderRadius } from '@/theme'
 import CheckBox from '@/components/common/CheckBox'
 import { Icon } from '@/components/common/Icon'
@@ -22,19 +22,29 @@ const ListItem = ({
   activeId,
   onRemove,
   onChangeAllowShowUpdateAlert,
+  onChangeAutoUpdate,
+  onReimport,
 }: {
   item: LX.UserApi.UserApiInfo
   activeId: string
   onRemove: (id: string, name: string) => void
   onChangeAllowShowUpdateAlert: (id: string, enabled: boolean) => void
+  onChangeAutoUpdate: (id: string, enabled: boolean) => void
+  onReimport: (item: LX.UserApi.UserApiInfo) => void
 }) => {
   const theme = useTheme()
   const t = useI18n()
   const changeAllowShowUpdateAlert = (check: boolean) => {
     onChangeAllowShowUpdateAlert(item.id, check)
   }
+  const changeAutoUpdate = (check: boolean) => {
+    onChangeAutoUpdate(item.id, check)
+  }
   const handleRemove = () => {
     onRemove(item.id, item.name)
+  }
+  const handleReimport = () => {
+    onReimport(item)
   }
 
   return (
@@ -69,6 +79,17 @@ const ListItem = ({
           onChange={changeAllowShowUpdateAlert}
           size={0.86}
         />
+        <CheckBox
+          check={Boolean(item.autoUpdate)}
+          label={t('user_api_auto_update')}
+          onChange={changeAutoUpdate}
+          size={0.86}
+        />
+        <TouchableOpacity onPress={handleReimport}>
+          <Text size={13} color={theme['c-primary-font']}>
+            {t('user_api_update_btn')}
+          </Text>
+        </TouchableOpacity>
       </View>
       <View style={styles.listItemRight}>
         <TouchableOpacity style={styles.btn} onPress={handleRemove}>
@@ -112,6 +133,20 @@ export default () => {
   const handleChangeAllowShowUpdateAlert = useCallback((id: string, enabled: boolean) => {
     void setUserApiAllowShowUpdateAlert(id, enabled)
   }, [])
+  const handleChangeAutoUpdate = useCallback((id: string, enabled: boolean) => {
+    void setUserApiAutoUpdate(id, enabled)
+  }, [])
+  const handleReimport = useCallback(async (item: LX.UserApi.UserApiInfo) => {
+    if (!item.importUrl) {
+      toast(global.i18n.t('user_api_update_missing'), 'long')
+      return
+    }
+    try {
+      await runUserApiUpdate(item.id, item.importUrl)
+    } catch {
+      // 失败提示由 runUserApiUpdate 统一弹出。
+    }
+  }, [])
 
   return (
     <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
@@ -125,6 +160,10 @@ export default () => {
                 activeId={apiSource}
                 onRemove={handleRemove}
                 onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
+                onChangeAutoUpdate={handleChangeAutoUpdate}
+                onReimport={(item) => {
+                  void handleReimport(item)
+                }}
               />
             )
           })

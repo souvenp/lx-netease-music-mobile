@@ -581,11 +581,22 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo> => {
-  const result = /^\/\*[\S|\s]+?\*\//.exec(script)
-  if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
 
-  let scriptInfo = matchInfo(result[0])
+const USER_API_SCRIPT_HEADER = /^\/\*[\S|\s]+?\*\//
+
+export const parseUserApiScript = (script: string) => {
+  const normalized = script.replace(/^\uFEFF/, '')
+  const result = USER_API_SCRIPT_HEADER.exec(normalized)
+  if (!result) return null
+  return { script: normalized, info: matchInfo(result[0]) }
+}
+
+export const addUserApi = async (script: string, importUrl?: string): Promise<LX.UserApi.UserApiInfo> => {
+  const parsed = parseUserApiScript(script)
+  if (!parsed) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+  script = parsed.script
+
+  let scriptInfo = parsed.info
 
   scriptInfo.name ||= `user_api_${new Date().toLocaleString()}`
   const apiInfo: LX.UserApi.UserApiInfo = {
@@ -593,6 +604,8 @@ export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo
     ...scriptInfo,
 
     allowShowUpdateAlert: true,
+    autoUpdate: false,
+    importUrl,
   }
   userApis.push(apiInfo)
   await saveDataMultiple([
@@ -620,6 +633,44 @@ export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean
   if (!targetApi) return
   targetApi.allowShowUpdateAlert = enable
   await saveData(userApiPrefix, userApis)
+}
+export const setUserApiAutoUpdate = async (id: string, enable: boolean) => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi) return
+  targetApi.autoUpdate = enable
+  await saveData(userApiPrefix, userApis)
+}
+export const setUserApiImportUrl = async (id: string, importUrl: string) => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi || targetApi.importUrl === importUrl) return null
+  targetApi.importUrl = importUrl
+  await saveData(userApiPrefix, userApis)
+  return { ...targetApi }
+}
+export const updateUserApiScript = async (
+  id: string,
+  script: string,
+  importUrl?: string
+): Promise<LX.UserApi.UserApiInfo> => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi) throw new Error('api not found')
+  const parsed = parseUserApiScript(script)
+  if (!parsed) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+  script = parsed.script
+
+  const scriptInfo = parsed.info
+  scriptInfo.name ||= targetApi.name
+  targetApi.name = scriptInfo.name
+  targetApi.description = scriptInfo.description
+  targetApi.author = scriptInfo.author
+  targetApi.homepage = scriptInfo.homepage
+  targetApi.version = scriptInfo.version
+  if (importUrl) targetApi.importUrl = importUrl
+  await saveDataMultiple([
+    [userApiPrefix, userApis],
+    [`${userApiPrefix}${id}`, script],
+  ])
+  return { ...targetApi }
 }
 
 export const getLastSelectQuality = async (): Promise<LX.Quality> => {
